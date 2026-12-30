@@ -26,7 +26,9 @@ october19file = open(october19path, "r")
 october19json = json.load(october19file)
 october19file.close()
 # %%
-october19metadata, october19fluxes = effluxCleaning.extractData(october19json)
+october19results = effluxCleaning.extractData(october19json)
+october19metadata = october19results["metadata"]
+october19fluxes = october19results["data"]
 october19metadata.loc[october19metadata.idTag.str.contains(r"^Grass"), "plotType"] = "Grass"
 october19metadata.loc[october19metadata.idTag.str.contains(r"^Grove"), "plotType"] = "Grove"
 october19metadata.loc[october19metadata.idTag.str.contains(r"^(TREE|Tree)"), "plotType"] = "Tree"

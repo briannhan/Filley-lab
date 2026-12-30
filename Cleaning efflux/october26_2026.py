@@ -23,7 +23,9 @@ october26path = octoberFolder/"20261026_KAEFS.json"
 october26file = open(october26path, "r")
 october26dict = json.load(october26file)
 october26file.close()
-october26metadata, october26data = effluxCleaning.extractData(october26dict)
+october26results = effluxCleaning.extractData(october26dict)
+october26metadata = october26results["metadata"]
+october26data = october26results["data"]
 # %%
 october26metadata["plotType"] = october26metadata.idTag.str.extract(r"^([a-zA-Z]+)")
 october26metadata["plotNumber"] = october26metadata.idTag.str.extract(r"^[a-zA-Z]+([0-9]{1,2})")
