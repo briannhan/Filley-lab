@@ -98,14 +98,66 @@ estimate carbon isotope ratios of respiration using the 2nd method."""
 VPDB = 0.0112372
 november23data["C13toC12regression_respirationD13C"] = ((november23data.C13toC12slope/VPDB) - 1) * 1000
 # %%
+"""I had a meeting with Tim on Friday December 4, 2026 and he gave me 2 tasks
+
+1. Calculate the change in concentration over each 5 minute observation period.
+2. Calculate how long a measurement period would need to be to reach a 50 ppm
+change in CO2 concentration.
+
+I wanted a concentration change from right after the deadband (starting at 26s)
+to the end of each observation (300s), but there is no easy way to obtain this
+from SoilFluxPro. I'm going to manually calculate this myself. I downloaded the
+1 Hz data for each of the 79 observations and I'll manually parse them for the
+starting values for the regressions and the final values. I'll calculate the
+change in concentration this way.
+
+I'll calculate the amount of time needed for a 50 ppm change using the slope as
+estimated from a linear regression instead of using the exponential regression,
+since the exponential regressions' alpha values have pretty low precision based
+on how SoilFluxPro displayed them, so these alpha values are a bit too
+unreliable to calculate this amount of time in my opinion.
+"""
+timestampsFolder = november2026data/"November 23, 2026 - 1 Hz measurements"
+for index, row in november23data.iterrows():
+    idTag = row["idTag"]
+    fileName = idTag + ".csv"
+    filePath = timestampsFolder/fileName
+    df = pd.read_csv(filePath, header=1)
+    df = df.loc[1:]
+    df = df.astype({"ETIME": "int", "CO2": "float"})
+    startTime = df.ETIME.min()
+    if startTime == 0:
+        df.ETIME = df.ETIME + 1
+    """I'm skipping the 1st 25 seconds, so I'm skipping the 25 measurements
+    at 1 s and ending at 25 s. I will use the measurements from 26 s onwards,
+    with the measurement at 26 s as the starting point of the CO2 range and
+    the measurement at 300 s as the ending point of the CO2 range"""
+    df = df.query("ETIME > 25")
+    startTime2 = df.ETIME.min()
+    startCO2 = df.loc[df.ETIME == startTime2, "CO2"].tolist()[0]
+    endTime = df.ETIME.max()
+    endCO2 = df.loc[df.ETIME == endTime, "CO2"].tolist()[0]
+    rangeCO2 = endCO2 - startCO2
+    november23data.loc[index, "CO2range"] = rangeCO2
+"""Now, I will calculate the amount of time needed to get a 50 ppm change using
+the slope from the linear regression."""
+november23data["minutesTo50ppmChange"] = 50/(november23data["FCO2 LIN_dCdt"] * 60)
+# %%
 """Preparing the data for export. For each measurement, soil flux pro does 2
 regressions to get 2 flux values. I'm just going to drop the original columns
 that soil flux pro produced. I don't see a point in possessing 2 estimates for
 flux like this."""
 columnsDrop = ["FCO2", "FCO2 R2", "FCO2 LIN", "FCO2 LIN_R2", "FCO2 dCdt",
-               "FCO2 LIN_dCdt", "COMMENT"]
+               "COMMENT"]
 november23data2 = november23data.drop(columns=columnsDrop)
-n = [["On Monday November 23, 2026, we took the LI-7825 to Kessler to measure"],
+n = [["Updates:"],
+     ["- Saturday December 5, 2026, added a column showing the total change in"],
+     ["CO2 concentration starting from right after the deadband of 25 s all"],
+     ["the way to the end of each observation period. Added a second column"],
+     ["estimating the amount of time needed to get a change in CO2 concentration"],
+     ["of 50 ppm, estimated using the linear regression flux."],
+     [""],
+     ["On Monday November 23, 2026, we took the LI-7825 to Kessler to measure"],
      ["soil CO2 flux and the isotopic ratio of this CO2 flux from soil. We"],
      ["measured all 40 collars twice, once in the morning to early afternoon"],
      ["and then again from early afternoon till early evening. Afterwards, I"],
@@ -182,7 +234,13 @@ unitsMetadata2 = [["- startTime: the date and time when a specific measurement b
                   ["evening"],
                   ["- C13toC12regression_respirationD13C: the carbon isotopic ratio of"],
                   ["soil CO2 efflux as calculated from the linear regression of"],
-                  ["13CO2 concentration vs 12CO2 concentration"]
+                  ["13CO2 concentration vs 12CO2 concentration"],
+                  ["- CO2range: change in dry CO2 concentration (ppm) starting"],
+                  ["from right after the deadband of 25 s all the way to the"],
+                  ["end of an observation"],
+                  ["- minutesTo50ppmChange: amount of time needed to get a"],
+                  ["change in dry CO2 concentration of 50 ppm. Estimated using"],
+                  ["the linear regression flux"]
                   ]
 n.extend(um1)
 n.extend(unitsMetadata2)
