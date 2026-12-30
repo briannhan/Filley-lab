@@ -43,6 +43,7 @@ def extractData(jsonDictionary):
     co2fluxData = []
     methaneFluxData = []
     interruptedIDtags = []
+    byTimestamps = []
     for observation in dataset:
         idTag = list(observation.keys())[0]
         observationLowerLevel = observation[idTag]
@@ -50,13 +51,14 @@ def extractData(jsonDictionary):
         reps = observationLowerLevel["reps"]
         if bool(reps) == True:
             """A dictionary evaluates to True if it's not empty and to False
-            if it's empty. This dictionary is empty is the person operating
+            if it's empty. This dictionary is empty if the person operating
             the tablet controlling the Smart Chamber decided to stop the
             measurement process on the tablet."""
             rep1 = reps["REP_1"]
             header = rep1["header"]
             gasAnalyzer = header["InstrumentModel"]
             footer = rep1["footer"]
+            data = rep1["data"]
             
             # Extracting metadata
             metadata.append([idTag, remark, gasAnalyzer, header["Area"], header["Offset"], header["ChamVolume"], header["IrgaVolume"], header["TotalVolume"], header["Date"], footer["P_o"], footer["T_o"], footer["W_o"]])
@@ -71,6 +73,12 @@ def extractData(jsonDictionary):
                     methaneFluxData.append([idTag, methaneFlux["F_o"], methaneFlux["slope"], methaneFlux["r2"]])
                 co2flux = fluxes[1]
             co2fluxData.append([idTag, co2flux["F_o"], co2flux["slope"], co2flux["r2"]])
+
+            """Extracting data of multiple variables measured by timestamps
+            (e.g. CO2 concentration, H2O, etc)"""
+            dataDF = pd.DataFrame({"timestamp": data["timestamp"], "pressure": data["chamber_p"], "temperature": data["chamber_t"], "co2": data["co2"], "h2o": data["h2o"], "ch4": data["ch4"]})
+            dataDF["idTag"] = idTag
+            byTimestamps.append(dataDF)
         else:
             interruptedIDtags.append(idTag)
     metadataColumns = ["idTag", "remark", "gasAnalyzer", "soilArea", "offset",
@@ -86,7 +94,9 @@ def extractData(jsonDictionary):
     if len(methaneFluxData) > 0:
         methaneFluxDF = pd.DataFrame(methaneFluxData, columns=methaneFluxColumns)
         co2fluxDF = co2fluxDF.merge(methaneFluxDF, "outer", "idTag")
-    return {"metadata": metadataDF, "data": co2fluxDF, "interruptedMeasurements": interruptedIDtags}
+
+    byTimestampsDF = pd.concat(byTimestamps)
+    return {"metadata": metadataDF, "fluxes": co2fluxDF, "byTimestamps": byTimestampsDF, "interruptedMeasurements": interruptedIDtags}
 
 
 def recalculateVolume(df):
