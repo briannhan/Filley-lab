@@ -13,6 +13,7 @@ methane) or an 870 (which only measures CO2 flux)
 import pandas as pd
 import openpyxl
 import os
+from scipy.stats import linregress
 
 
 def extractData(jsonDictionary):
@@ -95,7 +96,7 @@ def extractData(jsonDictionary):
         methaneFluxDF = pd.DataFrame(methaneFluxData, columns=methaneFluxColumns)
         co2fluxDF = co2fluxDF.merge(methaneFluxDF, "outer", "idTag")
 
-    byTimestampsDF = pd.concat(byTimestamps)
+    byTimestampsDF = pd.concat(byTimestamps, ignore_index=True)
     return {"metadata": metadataDF, "fluxes": co2fluxDF, "byTimestamps": byTimestampsDF, "interruptedMeasurements": interruptedIDtags}
 
 
@@ -180,6 +181,72 @@ def plotAndCollar(df):
     df["plotType"] = df["plotType"].str.capitalize()
     df["collar"] = df["collar"].str.upper()
     return df
+
+
+def correctTimestamps(df):
+    """
+    To be used as the argument in a DataFrame.groupby().apply() in which the dataframe
+    is grouped by either idTag or plot type, plot number, and collar, so each
+    group is an individual observation. Checks the minimum timestamp and sets
+    the timestamps so that they start at 1 s.
+    
+    Timestamps can either start at 0 s or 1 s. For an observation period of
+    120 s, if it starts at 0 s, then it records 120 timestamps including 119 s.
+    If the observation period starts at 1 s, then it still records 120
+    timestamps with the final one being 120 s. This function shifts the
+    timestamps so that they all start at 1 s
+
+    Parameters
+    ----------
+    df : Grouped Pandas dataframe
+        Dataframe grouped by each observation.
+
+    Returns
+    -------
+    The same dataframe but with the timestamps shifted if they originally
+    started as 0 s.
+    """
+    minTimestamp = df.timestamp.min()
+    if minTimestamp == 0:
+        df.timestamp = df.timestamp + 1
+    return df
+
+
+def linearRegressionSlope(df, gas, deadband=25):
+    """
+    To be used in a DataFrame.groupby().apply() in which the dataframe is grouped by
+    an individual observation.
+    
+    For each observation, performs a linear regression on either methane or
+    carbon dioxide concentrations to calculate the rate of change in
+    concentration, which will then be used to calculate flux. The resulting
+    linear regression flux will be compared against the flux calculated from
+    an exponential regression. During the winter of 2026-2027, I noticed that
+    fluxes from linear regressions can be better than from exponential
+    regressions, so this will be one way to recalculate flux.
+
+    Parameters
+    ----------
+    df : Grouped Pandas dataframe
+        Dataframe grouped by individual observations.
+    gas : str
+        The gas whose concentrations I will do linear regression with. Either
+        'co2' or 'ch4', exactly how it's written in the original json file
+        from the Smart Chamber.
+    deadband : int or float, optional
+        The initial amount of time whose data I will ignore. The default is 25.
+
+    Returns
+    -------
+    A dataframe with the slope from the linear regression and the R-squared
+    """
+    df = df.loc[df.timestamp > deadband]
+    regression = linregress(df.timestamp, df[gas])
+    R2 = regression.rvalue ** 2
+    slopeColumn = "{0}LinearSlope".format(gas)
+    R2column = "{0}LinearR2".format(gas)
+    results = pd.DataFrame({slopeColumn: [regression.slope], R2column: [R2]})
+    return results
 
 
 unitsMetadata1 = [["Units are as follows"],
